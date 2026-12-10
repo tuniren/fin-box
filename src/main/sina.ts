@@ -1,6 +1,7 @@
 import iconv from "iconv-lite";
 import type { FiveDayMinutePoint, KLinePoint, KLineScale, MarketData, MinutePoint, StockNewsArticle, StockNewsItem, StockNewsPage, StockSearchResult } from "../shared/types";
 import { loggedFetch } from "./requestLog";
+import { isHongKongHalfDay } from "../shared/tradingHours";
 
 const referer = "https://finance.sina.com.cn/";
 const thsNewsPageSize = 20;
@@ -82,7 +83,8 @@ export async function fetchTencentFiveDayMinuteData(code: string): Promise<FiveD
   const root = payload.data?.[symbol] ?? payload.data?.[symbol.toUpperCase()];
   if (!root) return [];
 
-  const volumeUnit = isHongKongCode(symbol) ? 1 : 100;
+  const hongKong = isHongKongCode(symbol);
+  const volumeUnit = hongKong ? 1 : 100;
   const previousClose = parseTencentPrevClose(root);
   const days = (Array.isArray(root.data) ? root.data : []).slice(-5);
   const result: FiveDayMinutePoint[] = [];
@@ -90,13 +92,12 @@ export async function fetchTencentFiveDayMinuteData(code: string): Promise<FiveD
   for (const day of days) {
     if (!day || typeof day.date !== "string" || !Array.isArray(day.data)) continue;
     const normalizedDay = normalizeTencentDay(day.date);
+    const halfDay = hongKong && isHongKongHalfDay(normalizedDay);
     const dayPreviousClose = numberOrUndefined(day.prec) ?? previousClose;
     let previousVolume = 0;
     for (const row of day.data) {
-      const timeValue = String(row).trim().split(/\s+/)[0] ?? "";
-      if (!isRegularTradingMinute(timeValue, isHongKongCode(symbol))) continue;
       const point = parseTencentMinuteRow(row, dayPreviousClose, previousVolume, volumeUnit);
-      if (!point) continue;
+      if (!point || !isChartTradingMinute(point.value.time, hongKong, halfDay)) continue;
       previousVolume = point.cumulativeVolume;
       result.push({ ...point.value, day: normalizedDay });
     }
@@ -223,15 +224,18 @@ function parseTencentMinuteData(body: string, symbol: string): MinutePoint[] {
   if (!dataRoot) return [];
 
   const rows = Array.isArray(dataRoot.data?.data) ? dataRoot.data.data : [];
+  const day = normalizeTencentDay(String(dataRoot.data?.date ?? ""));
+  const hongKong = isHongKongCode(symbol);
+  const halfDay = hongKong && isHongKongHalfDay(day);
   const prevClose = parseTencentPrevClose(dataRoot);
   const points: MinutePoint[] = [];
   let previousVolume = 0;
 
   for (const row of rows) {
-    const point = parseTencentMinuteRow(row, prevClose, previousVolume, isHongKongCode(symbol) ? 1 : 100);
-    if (!point) continue;
+    const point = parseTencentMinuteRow(row, prevClose, previousVolume, hongKong ? 1 : 100);
+    if (!point || !isChartTradingMinute(point.value.time, hongKong, halfDay)) continue;
     previousVolume = point.cumulativeVolume;
-    points.push(point.value);
+    points.push({ ...point.value, day });
   }
 
   return points;
@@ -266,6 +270,7 @@ type TencentMinuteResponse = {
 
 type TencentMinuteRoot = {
   data?: {
+    date?: string;
     data?: unknown[];
   };
   qt?: Record<string, unknown[]>;
@@ -321,12 +326,12 @@ function normalizeTencentDay(value: string): string {
   return `${digits.slice(0, 4)}-${digits.slice(4, 6)}-${digits.slice(6, 8)}`;
 }
 
-function isRegularTradingMinute(value: string, hongKong: boolean): boolean {
-  const digits = value.replace(/\D/g, "").slice(-4).padStart(4, "0");
-  const time = Number(digits);
-  const morningClose = hongKong ? 1200 : 1130;
-  const afternoonClose = hongKong ? 1600 : 1500;
-  return (time >= 930 && time <= morningClose) || (time >= 1300 && time <= afternoonClose);
+function isChartTradingMinute(time: string, hongKong: boolean, halfDay: boolean): boolean {
+  if (halfDay) return time >= "09:30" && time <= "12:10";
+  const morningClose = hongKong ? "12:00" : "11:30";
+  // Keep actual closing auction quotes when supplied by the feed.
+  const afternoonClose = hongKong ? "16:10" : "15:00";
+  return (time >= "09:30" && time <= morningClose) || (time >= "13:00" && time <= afternoonClose);
 }
 function formatMinuteLabel(value: string): string {
   const digits = value.replace(/\D/g, "");

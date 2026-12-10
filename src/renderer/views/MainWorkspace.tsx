@@ -2652,6 +2652,16 @@ function SettingsPage({
       }
     });
   };
+  const updateWatchFloatTextColor = (color: string) => {
+    updateWatchFloatStyle({
+      text_color: color,
+      column_colors: {
+        ...state.config.watch_float.style.column_colors,
+        name: color,
+        price: color
+      }
+    });
+  };
   const updateWatchFloatMetricColor = (column: "change" | "day_profit", direction: "up" | "down", color: string) => {
     updateWatchFloatStyle({
       metric_colors: {
@@ -2914,6 +2924,11 @@ function SettingsPage({
                 </label>
                 <label className="settings-field compact">
                   <span>{t("settings.textColor")}</span>
+                  <input
+                    type="color"
+                    value={state.config.watch_float.style.text_color}
+                    onChange={(event) => updateWatchFloatTextColor(event.target.value)}
+                  />
                   <div className="watch-float-color-grid">
                     {watchFloatFlatColorOptions.map((column) => (
                       <label className="watch-float-column-color" key={column.value}>

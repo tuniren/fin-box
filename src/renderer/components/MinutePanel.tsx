@@ -7,6 +7,7 @@ import type { MouseEvent as ReactMouseEvent } from "react";
 import { X } from "lucide-react";
 import type { KLinePoint, MinutePoint, StockStatus, Theme } from "../../shared/types";
 import { formatMaybe, formatSigned } from "../utils";
+import { isHongKongHalfDay } from "../../shared/tradingHours";
 
 const api = window.finBox;
 echarts.use([BarChart, LineChart, DataZoomComponent, GridComponent, MarkLineComponent, TooltipComponent, CanvasRenderer]);
@@ -83,6 +84,11 @@ export function MinutePanel({ stock, theme, onClose }: { stock: StockStatus; the
 
   const markerPrice = markerInput.trim() === "" ? undefined : Number(markerInput);
   const selectedMinutePoint = isFiniteNumber(selectedMinuteIndex) ? points[selectedMinuteIndex] : undefined;
+  const hongKong = /^hk\d{5}$/i.test(stock.config.code);
+  const halfDay = hongKong && isHongKongHalfDay(points[0]?.day ?? "");
+  const sessionHours = hongKong
+    ? (halfDay ? "09:30–12:00" : "09:30–12:00 / 13:00–16:00")
+    : "09:30–11:30 / 13:00–15:00";
 
   const startResize = (event: ReactMouseEvent<HTMLButtonElement>) => {
     event.preventDefault();
@@ -110,7 +116,7 @@ export function MinutePanel({ stock, theme, onClose }: { stock: StockStatus; the
   return (
     <section className="minute-panel embedded-minute-panel" style={{ width: panelSize.width, height: panelSize.height }}>
       <div className="minute-title">
-        <span>Minute</span>
+        <span>Minute · {sessionHours}</span>
         <div className="minute-actions">
           <label className="minute-marker-control" title="Prep line price">
             <span>Prep</span>
@@ -140,7 +146,7 @@ export function MinutePanel({ stock, theme, onClose }: { stock: StockStatus; the
           <MinuteChart points={points} theme={theme} fill subtle markerPrice={isFiniteNumber(markerPrice) ? markerPrice : undefined} selectedIndex={selectedMinuteIndex} onSelectPoint={setSelectedMinuteIndex} />
         )}
       </div>
-      <MinuteWidgetDeck points={points} history={history} theme={theme} hongKong={/^hk\d{5}$/i.test(stock.config.code)} activeWidget={activeWidget} selectedIndex={selectedMinuteIndex} selectedPoint={selectedMinutePoint} onActiveWidgetChange={setActiveWidget} onSelectPoint={setSelectedMinuteIndex} />
+      <MinuteWidgetDeck points={points} history={history} theme={theme} hongKong={hongKong} activeWidget={activeWidget} selectedIndex={selectedMinuteIndex} selectedPoint={selectedMinutePoint} onActiveWidgetChange={setActiveWidget} onSelectPoint={setSelectedMinuteIndex} />
       <button className="minute-resize-handle embedded-minute-resize-handle" onMouseDown={startResize} aria-label="Resize minute chart" title="Resize" />
     </section>
   );
@@ -739,7 +745,9 @@ function calculateMinuteMacd(points: MinutePoint[]): MinuteMacdPoint | undefined
 function tradingProgress(points: MinutePoint[], hongKong: boolean): number {
   const latest = points[points.length - 1]?.time;
   const elapsed = latest ? elapsedTradingMinutes(latest, hongKong) : points.length;
-  return clamp(elapsed / (hongKong ? 330 : TRADING_MINUTES_PER_DAY), 0.05, 1);
+  const halfDay = hongKong && isHongKongHalfDay(points[points.length - 1]?.day ?? "");
+  const sessionMinutes = hongKong ? (halfDay ? 150 : 330) : TRADING_MINUTES_PER_DAY;
+  return clamp(elapsed / sessionMinutes, 0.05, 1);
 }
 
 function elapsedTradingMinutes(time: string, hongKong: boolean): number {

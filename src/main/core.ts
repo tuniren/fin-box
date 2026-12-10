@@ -9,6 +9,7 @@ import { fetchKLineData, fetchMultipleStocks, fetchStockNews as fetchSinaStockNe
 import { normalizeIndustry, selectedIndustry } from "../shared/sector";
 import type { AppConfig, AppState, CamouflageDocument, IndustryPatch, KLinePoint, KLineScale, MottoConfig, Position, SectorInterest, StockConfig, StockJournal, StockJournalNote, WatchFloatColumn, WatchFloatConfig, WatchFloatStyle } from "../shared/types";
 import { IndustryMembershipService, SectorMarketService } from "./sectors";
+import { isQuoteRefreshTime } from "../shared/tradingHours";
 
 const INDEX_CODE = "sh000001";
 const OFF_HOURS_REFRESH_MS = 300000;
@@ -1075,7 +1076,7 @@ function createState(config: AppConfig): AppState {
 }
 
 function dataRefreshIntervalMs(hasHongKongStocks: boolean, tradingRefreshIntervalMs: number): number {
-  if (!isTradingTime(hasHongKongStocks)) return OFF_HOURS_REFRESH_MS;
+  if (!isQuoteRefreshTime(hasHongKongStocks)) return OFF_HOURS_REFRESH_MS;
   return normalizeTradingRefreshInterval(tradingRefreshIntervalMs);
 }
 
@@ -1083,14 +1084,4 @@ function nextLocalDayStart(now: number): number {
   const next = new Date(now);
   next.setHours(24, 0, 0, 0);
   return next.getTime() || now + DAY_MS;
-}
-
-function isTradingTime(hasHongKongStocks: boolean): boolean {
-  const now = new Date();
-  const day = now.getDay();
-  if (day === 0 || day === 6) return false;
-  const value = now.getHours() * 100 + now.getMinutes();
-  const morningClose = hasHongKongStocks ? 1200 : 1130;
-  const afternoonClose = hasHongKongStocks ? 1600 : 1500;
-  return (value >= 915 && value <= morningClose) || (value >= 1300 && value <= afternoonClose);
 }

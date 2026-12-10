@@ -170,6 +170,7 @@ export type StockJournal = {
 };
 
 export type MinutePoint = {
+  day?: string;
   time: string;
   price: number;
   avgPrice?: number;
