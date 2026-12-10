@@ -2,7 +2,7 @@ import { ArrowDown, ArrowUp } from "lucide-react";
 import { dayProfit, effectivePrice, totalShares } from "../../shared/finance";
 import { currentTheme, profitColor } from "../../shared/theme";
 import type { AppState, StockStatus } from "../../shared/types";
-import { formatSigned } from "../utils";
+import { formatSigned, formatStockPrice } from "../utils";
 import { SectorBadge } from "./IndustryPanel";
 
 type TickerSummaryProps = {
@@ -58,7 +58,7 @@ export function TickerSummary({ state, stock, compactRefreshBars = false }: Tick
 
   return (
     <>
-      <span>{price === undefined ? "--" : price.toFixed(2)}</span>
+      <span>{formatStockPrice(price, stock.config.code)}</span>
       <span style={{ color: profitColor(theme, priceChangePercent) }}> {formatMoodValue(priceChangePercent, 2, false)}</span>
       <SectorBadge state={state} stock={stock} theme={theme} />
       <span className="muted"> {seconds}</span>

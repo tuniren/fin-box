@@ -52,7 +52,7 @@ import { WatchFloatIndustrySettings } from "../components/WatchFloatIndustrySett
 import type { WatchTreeSelection } from "../components/WatchTree";
 import { DEFAULT_WATCH_TREE_EXPANDED_KEYS, GroupedWatchlist, mergeWatchGroups, normalizeWatchGroupName } from "../components/WatchTree";
 import { useI18n, type TranslationKey } from "../i18n";
-import { formatMaybe, formatSigned, stockPercent } from "../utils";
+import { formatMaybe, formatSigned, formatStockPrice, stockPriceDigits, stockPercent } from "../utils";
 
 const api = window.finBox;
 const clamp = (value: number, min: number, max: number) => Math.min(Math.max(value, min), max);
@@ -2272,13 +2272,13 @@ function StockDetail({
       {aliasError && <div className="save-error alias-error">{aliasError}</div>}
       <DetailCurtainSection title={t("detail.quoteTable")} collapsed={collapsedSections.quote} onToggle={() => toggleSection("quote")}>
         <div className="detail-table" aria-label={t("detail.quoteTable")}>
-          <DetailItem label={t("detail.lastPrice")} value={formatMaybe(price, 2)} color={profitColor(theme, percent ?? 0)} strong />
-          <DetailItem label={t("detail.change")} value={formatOptionalSigned(priceChange, 2)} color={priceChange === undefined ? undefined : profitColor(theme, priceChange)} />
+          <DetailItem label={t("detail.lastPrice")} value={formatStockPrice(price, stock.config.code)} color={profitColor(theme, percent ?? 0)} strong />
+          <DetailItem label={t("detail.change")} value={formatOptionalSigned(priceChange, stockPriceDigits(stock.config.code))} color={priceChange === undefined ? undefined : profitColor(theme, priceChange)} />
           <DetailItem label={t("detail.changePercent")} value={<>{formatOptionalSigned(percent, 2, "%")}<SectorBadge state={state} stock={stock} theme={theme} /></>} color={percent === undefined ? undefined : profitColor(theme, percent)} />
-          <DetailItem label={t("detail.open")} value={formatMaybe(stock.market?.open, 2)} />
-          <DetailItem label={t("detail.high")} value={formatMaybe(stock.market?.high, 2)} />
-          <DetailItem label={t("detail.low")} value={formatMaybe(stock.market?.low, 2)} />
-          <DetailItem label={t("detail.prevClose")} value={formatMaybe(stock.market?.prev_close, 2)} />
+          <DetailItem label={t("detail.open")} value={formatStockPrice(stock.market?.open, stock.config.code)} />
+          <DetailItem label={t("detail.high")} value={formatStockPrice(stock.market?.high, stock.config.code)} />
+          <DetailItem label={t("detail.low")} value={formatStockPrice(stock.market?.low, stock.config.code)} />
+          <DetailItem label={t("detail.prevClose")} value={formatStockPrice(stock.market?.prev_close, stock.config.code)} />
           <DetailItem label={t("detail.shares")} value={`${totalShares(stock) || "--"}`} />
           <DetailItem label={t("detail.marketValue")} value={formatMaybe(marketValue(stock), 0)} />
           <DetailItem label={t("detail.volume")} value={formatShareVolume(stock.market?.volume)} />
@@ -3297,7 +3297,7 @@ function PortfolioManagementView({
                     {stock.config.tags.length ? stock.config.tags.map((tag) => <small key={tag}>{tag}</small>) : <small className="muted">--</small>}
                   </span>
                   <span>{totalShares(stock) || "--"}</span>
-                  <span>{formatMaybe(effectivePrice(stock.market), 2)}</span>
+                  <span>{formatStockPrice(effectivePrice(stock.market), stock.config.code)}</span>
                   <span>{formatMaybe(value, 0)}</span>
                   <span>{formatMaybe(totalCost(stock), 0)}</span>
                   <span>{formatPercent(rowRatio)}</span>

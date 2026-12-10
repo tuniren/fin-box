@@ -8,7 +8,7 @@ import { dayProfit, displayName, effectivePrice } from "../../shared/finance";
 import { profitColor } from "../../shared/theme";
 import { WATCH_FLOAT_COLUMN } from "../../shared/types";
 import type { AppState, StockStatus, Theme, WatchFloatColumn } from "../../shared/types";
-import { formatMaybe, formatSigned, stockPercent } from "../utils";
+import { formatSigned, formatStockPrice, stockPercent } from "../utils";
 import { SectorBadge } from "./IndustryPanel";
 
 const WATCH_ROOT_KEY = "watch-root";
@@ -328,7 +328,7 @@ function WatchStockTitle({
 
 function WatchStockCell({ column, stock, theme }: { column: WatchFloatColumn; stock: StockStatus; theme: Theme }) {
   if (column === WATCH_FLOAT_COLUMN.Name) return <span className="watch-tree-cell name">{displayName(stock)}</span>;
-  if (column === WATCH_FLOAT_COLUMN.Price) return <span className="watch-tree-cell price">{formatMaybe(effectivePrice(stock.market), 2)}</span>;
+  if (column === WATCH_FLOAT_COLUMN.Price) return <span className="watch-tree-cell price">{formatStockPrice(effectivePrice(stock.market), stock.config.code)}</span>;
   if (column === WATCH_FLOAT_COLUMN.DayProfit) return <SignedMetric className="watch-tree-cell day-profit" value={dayProfit(stock)} digits={0} theme={theme} />;
   return <SignedMetric className="watch-tree-cell change" value={stockPercent(stock)} digits={2} theme={theme} />;
 }

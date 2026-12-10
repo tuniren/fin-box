@@ -12,6 +12,15 @@ export function formatMaybe(value: number | undefined, digits: number): string {
   return value === undefined ? "--" : value.toFixed(digits);
 }
 
+export function stockPriceDigits(code: string): number {
+  const normalized = code.trim().toLowerCase().replace(/^(sh|sz|bj)/, "");
+  return /^(5\d{5}|159\d{3})$/.test(normalized) ? 3 : 2;
+}
+
+export function formatStockPrice(value: number | undefined, code: string): string {
+  return formatMaybe(value, stockPriceDigits(code));
+}
+
 export function formatSigned(value: number, digits: number): string {
   return `${value >= 0 ? "+" : ""}${value.toFixed(digits)}`;
 }

@@ -5,7 +5,7 @@ import { dayProfit, displayName, effectivePrice, totalShares } from "../../share
 import { currentTheme, profitColor } from "../../shared/theme";
 import type { AppState, StockNewsItem, StockStatus, Theme, WatchFloatColumn, WatchFloatConfig, WatchFloatStyle } from "../../shared/types";
 import { useI18n } from "../i18n";
-import { formatMaybe, formatSigned, stockPercent, themeStyle } from "../utils";
+import { formatMaybe, formatSigned, formatStockPrice, stockPercent, themeStyle } from "../utils";
 import { useFloatAppState, useVisibleStocks } from "./FloatingWindows";
 import { SectorBadge } from "./IndustryPanel";
 
@@ -301,7 +301,7 @@ function WatchFloatNewsItem({ layout }: { layout: WatchFloatConfig["layout"] }) 
 
 function WatchFloatCell({ column, stock, theme, styleConfig, state, showSector }: { column: WatchFloatColumn; stock: StockStatus; theme: Theme; styleConfig: WatchFloatStyle; state: AppState; showSector: boolean }) {
   const color = styleConfig.column_colors[column];
-  const value = column === "name" ? displayName(stock) : column === "price" ? formatMaybe(effectivePrice(stock.market), 2)
+  const value = column === "name" ? displayName(stock) : column === "price" ? formatStockPrice(effectivePrice(stock.market), stock.config.code)
     : column === "day_profit" ? <SignedMetric value={dayProfit(stock)} digits={0} theme={theme} colors={styleConfig.metric_colors.day_profit} />
     : <SignedMetric value={stockPercent(stock)} digits={2} theme={theme} colors={styleConfig.metric_colors.change} />;
   return <span className={`watch-float-cell ${column === "name" ? "stock-name" : column === "price" ? "stock-price" : ""} ${showSector && stock.config.industry?.show_in_float ? "with-sector" : ""}`} style={{ color }}>

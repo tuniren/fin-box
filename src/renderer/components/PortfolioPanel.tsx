@@ -9,7 +9,7 @@ import {
 } from "../../shared/finance";
 import { currentTheme, profitColor } from "../../shared/theme";
 import type { AppState, StockStatus, Theme } from "../../shared/types";
-import { formatMaybe, formatSigned, stockPercent } from "../utils";
+import { formatSigned, formatStockPrice, stockPercent } from "../utils";
 
 type PortfolioPanelProps = {
   state: AppState;
@@ -57,7 +57,7 @@ function StockList({ stocks, theme, onOpenKline }: { stocks: StockStatus[]; them
           <span className="strong">{displayName(stock)}</span>
           <span className="stock-metric-stack">
             <span className="stock-position">{totalShares(stock) || "--"}</span>
-            <span>{formatMaybe(effectivePrice(stock.market), 2)}</span>
+            <span>{formatStockPrice(effectivePrice(stock.market), stock.config.code)}</span>
           </span>
           <span className="stock-metric-stack">
             <SignedMetric value={stockPercent(stock)} digits={2} theme={theme} />
