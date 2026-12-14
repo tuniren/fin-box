@@ -4,3 +4,4 @@ dist-electron
 .npm-cache
 release
 ignore
+.DS_Store

@@ -1,3 +1,61 @@
+minute:
+  mode: 分时连接模式
+  websocketMode: WebSocket 推送
+  httpMode: HTTP 轮询
+  restartRequired: 请重启 npm run dev，以加载新的分时连接服务
+  retryNow: 立即重连
+  refresh: 补齐数据
+  source: 数据源
+  tencent: 腾讯自选股
+  connecting: 连接中…
+  subscribed: 已连接，等待推送
+  live: 推送中
+  reconnecting: 已断线，自动重连中
+  polling: HTTP 轮询中
+  error: 数据请求失败
+  attempt: 尝试
+  untilRetry: 后重试
+  retrying: 连接中…
+  httpFillOnly: HTTP 仅补齐历史与缺失分时，当前模式保持 WebSocket
+  pollInterval: 每 2 秒请求一次腾讯分时 HTTP 接口
+  historySync: HTTP 补齐时间
+  lastPush: 上次推送
+  fillFailed: HTTP 补齐失败，将自动重试
+  selected: 选中
+  latest: 最新
+  price: 价格
+  average: 均价
+  change: 涨跌幅
+  volume: 分钟量
+  shares: 股
+  lots: 手
+  noData: 暂无当日分时数据
+  zoomIn: 放大分时图
+  zoomOut: 缩小分时图
+  reset: 全天复位
+  referencePrice: 参考价
+  interactionHint: 滚轮缩放 · 拖动平移 · 双击复位
+  widgetHelp: 切换分时量、量比和 MACDFS 指标
+  previousClose: 昨收
+  chartLabel: 价格、均价和成交量联动分时图
+  tenThousand: 万
+  nineTurn: 神奇九转
+  nineTurnHelp: 每分钟价格与前4个有效分钟比较，连续上涨或下跌计1–9；每日重置，未结束分钟的计数会随行情变化。
+  nineTurnKLineHelp: 收盘价与4根前比较，连续上涨或下跌计1–9；相等或反向重新计数，未收盘K线的计数会变化。
+  upSequence: 上涨序列
+  downSequence: 下跌序列
+  priceVolumeSignals: 积 / 突
+  signalHelp: 积：窄幅价格配合正向OBV积累；突：突破此前窗口高点并放量。采用公开指标组合，按实际分钟价格与成交量计算，未结束分钟会变化。
+  signalSettings: 积 / 突参数
+  signalWindow: 观察窗口（分钟）
+  signalVolume: 突破放量倍数
+  signalPressure: 最低OBV强度（%）
+  signalRange: 积累最大振幅（%）
+  signalCooldown: 同类信号间隔（分钟）
+  signalDefaults: 默认参数
+  accumulation: 积
+  breakout: 突
+  volumeRatio: 量倍
 menu:
   application: 应用程序菜单
   file: 文件
@@ -44,8 +102,8 @@ detail:
   saveAlias: 保存别名
   cancelAliasEdit: 取消别名编辑
   editAlias: 编辑别名
-  toggleMinuteChart: 切换分时图
-  closeMinute: 关闭分时
+  tabs: 股票详情标签页
+  overview: 概览
   minute: 分时
   openChart: 打开图表
   quoteTable: 股票详情行情表
@@ -162,6 +220,8 @@ settings:
   displayMode: 显示方式
   camouflagePreview: 使用股票行情数据伪装成系统监控指标。
 float:
+  dragWatchlist: 拖动自选浮窗
+  resizeWatchlist: 调整自选浮窗大小
   addWatchlistSymbols: 请添加自选
   openWatchlistSettings: 打开配置
   openNewsDetail: 查看资讯详情

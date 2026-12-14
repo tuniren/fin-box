@@ -1,9 +1,12 @@
-import { contextBridge, ipcRenderer } from "electron";
+import { contextBridge, ipcRenderer, webFrame } from "electron";
 import type { AppState, FinBoxApi, KLineScale, MottoConfig, RequestLogItem, UpdateStatus, WatchFloatColumn, WatchFloatConfig } from "./shared/types";
 
 // Expose only the FinBox IPC surface to the renderer.
 // React can still manage windows and market state while contextIsolation stays on.
 const api: FinBoxApi = {
+  platform: process.platform,
+  fitWatchlistFloatWindow: (width, height) => ipcRenderer.invoke("fit-watchlist-float-window", width, height),
+  resizeWatchlistFloatWindow: (width, height) => ipcRenderer.invoke("resize-watchlist-float-window", width, height),
   openStockIndustry: (code) => ipcRenderer.invoke("open-stock-industry", code),
   updateStockIndustry: (code, patch) => ipcRenderer.invoke("update-stock-industry", code, patch),
   setSectorInterest: (key, interest) => ipcRenderer.invoke("set-sector-interest", key, interest),
@@ -40,6 +43,14 @@ const api: FinBoxApi = {
   saveStockJournalNote: (code, note) => ipcRenderer.invoke("save-stock-journal-note", code, note),
   archiveDailyKLine: (code, points) => ipcRenderer.invoke("archive-daily-kline", code, points),
   fetchMinuteData: (code: string) => ipcRenderer.invoke("fetch-minute-data", code),
+  subscribeMinuteFeed: (id, code, mode) => ipcRenderer.invoke("subscribe-minute-feed", id, code, mode),
+  unsubscribeMinuteFeed: (id) => ipcRenderer.invoke("unsubscribe-minute-feed", id),
+  refreshMinuteFeed: (id) => ipcRenderer.invoke("refresh-minute-feed", id),
+  onMinuteFeed: (callback) => {
+    const listener = (_event: Electron.IpcRendererEvent, update: Parameters<typeof callback>[0]) => callback(update);
+    ipcRenderer.on("minute-feed", listener);
+    return () => ipcRenderer.off("minute-feed", listener);
+  },
   fetchFiveDayMinuteData: (code: string) => ipcRenderer.invoke("fetch-five-day-minute-data", code),
   fetchStockNews: (code: string, page: number, keyword?: string) => ipcRenderer.invoke("fetch-stock-news", code, page, keyword),
   fetchStockNewsArticle: (url: string) => ipcRenderer.invoke("fetch-stock-news-article", url),
@@ -99,3 +110,16 @@ const api: FinBoxApi = {
 };
 
 contextBridge.exposeInMainWorld("finBox", api);
+
+if (process.platform === "darwin") {
+  const syncZoom = () => {
+    document.documentElement?.style.setProperty("--page-zoom-factor", String(webFrame.getZoomFactor()));
+  };
+  window.addEventListener("resize", syncZoom);
+  window.addEventListener("DOMContentLoaded", () => {
+    syncZoom();
+    const floating = ["#/float", "#/watch-float", "#/motto"].includes(window.location.hash);
+    // Electron disables trackpad pinch zoom by default. Keep content-sized floats fixed.
+    webFrame.setVisualZoomLevelLimits(1, floating ? 1 : 3);
+  }, { once: true });
+}

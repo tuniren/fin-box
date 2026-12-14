@@ -1,0 +1,67 @@
+.mac-watch-float-shell {
+  position: relative;
+  grid-template-rows: 6px minmax(0, 1fr) 0;
+  min-width: 0;
+  min-height: 0;
+  cursor: default;
+}
+
+.mac-watch-float-grip {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: move;
+}
+
+.mac-watch-float-grip::before {
+  content: none !important;
+  display: none !important;
+}
+
+.mac-watch-float-shell .watch-float-body {
+  min-width: 0;
+  padding: 2px 4px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  -webkit-app-region: no-drag;
+}
+
+.mac-watch-float-shell .watch-float-row { cursor: default; }
+.mac-watch-float-shell .watch-float-list { height: auto; }
+.mac-watch-float-shell .watch-float-content.horizontal,
+.mac-watch-float-shell .watch-float-list.horizontal { width: 100%; }
+.mac-watch-float-shell .watch-float-row.horizontal { flex-shrink: 0; }
+.mac-watch-float-shell .watch-float-content.horizontal.with-news { max-width: 100%; }
+
+.mac-watch-float-resize {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  background: transparent;
+  color: inherit;
+  opacity: 0;
+  cursor: nwse-resize;
+  touch-action: none;
+}
+
+.mac-watch-float-resize:hover { opacity: 0; }
+.mac-watch-float-resize:focus-visible { outline: 1px solid currentColor; outline-offset: -2px; }
+.mac-watch-float-resize svg { display: none; }
+
+.mac-watch-float-shell .mac-watch-float-measure {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: max-content;
+  max-width: none;
+  height: auto;
+  overflow: visible;
+  visibility: hidden;
+  pointer-events: none;
+}

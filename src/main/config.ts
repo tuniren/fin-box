@@ -4,6 +4,7 @@ import path from "node:path";
 import * as yaml from "js-yaml";
 import { defaultThemes } from "../shared/theme";
 import { normalizeIndustry } from "../shared/sector";
+import { builtInWatchFloatProfiles, defaultWatchFloatStyle } from "../shared/watchFloatProfiles";
 import type { AppConfig, MottoConfig, StockConfig, WatchFloatColumn, WatchFloatConfig, WatchFloatStyle } from "../shared/types";
 
 export const DEFAULT_TRADING_REFRESH_INTERVAL_MS = 1000;
@@ -15,70 +16,6 @@ const defaultMotto: MottoConfig = {
   font_family: "Microsoft YaHei",
   font_size: 14,
   color: "#f8fafc"
-};
-
-const defaultWatchFloatStyle: WatchFloatStyle = {
-  font_family: "Microsoft YaHei",
-  font_size: 12,
-  text_color: "#334155",
-  column_colors: {
-    name: "#334155",
-    price: "#334155",
-    change: "#334155",
-    day_profit: "#334155"
-  },
-  metric_colors: {
-    change: { up: "#334155", down: "#334155" },
-    day_profit: { up: "#334155", down: "#334155" }
-  },
-  background_color: "#ffffff",
-  background_opacity: 0,
-  border_color: "#334155",
-  show_border: false
-};
-
-const builtInWatchFloatProfiles: Record<string, WatchFloatStyle> = {
-  simple: defaultWatchFloatStyle,
-  sublime: {
-      ...defaultWatchFloatStyle,
-      font_family: "Consolas",
-      font_size: 12,
-      text_color: "#f8f8f2",
-      column_colors: {
-        name: "#f8f8f2",
-        price: "#a6e22e",
-        change: "#66d9ef",
-        day_profit: "#fd971f"
-      },
-      metric_colors: {
-        change: { up: "#a6e22e", down: "#f92672" },
-        day_profit: { up: "#a6e22e", down: "#f92672" }
-      },
-      background_color: "#272822",
-      background_opacity: 0.86,
-      border_color: "#49483e",
-      show_border: true
-  },
-  "赛博朋克": {
-      ...defaultWatchFloatStyle,
-      font_family: "Microsoft YaHei",
-      font_size: 12,
-      text_color: "#e7f9ff",
-      column_colors: {
-        name: "#e7f9ff",
-        price: "#00f5ff",
-        change: "#ff2bd6",
-        day_profit: "#f9f871"
-      },
-      metric_colors: {
-        change: { up: "#00f5ff", down: "#ff2bd6" },
-        day_profit: { up: "#f9f871", down: "#ff2bd6" }
-      },
-      background_color: "#080b1f",
-      background_opacity: 0.78,
-      border_color: "#00f5ff",
-      show_border: true
-  }
 };
 
 export class ConfigManager {

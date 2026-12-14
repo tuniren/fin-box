@@ -461,20 +461,26 @@
 .minute-panel {
   position: relative;
   display: grid;
-  grid-template-rows: 34px minmax(0, 1fr) 118px;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto auto auto auto minmax(280px, 1fr) auto auto;
   min-height: 260px;
   max-height: 760px;
 }
 
-.embedded-minute-panel {
-  min-width: 300px;
-  max-width: calc(100% - 84px);
-  min-height: 220px;
+.detail-minute-panel {
+  width: 100%;
+  height: 100%;
+  min-height: 560px;
+  max-height: none;
+  margin: 0;
   border-color: #e5e5e5;
   background: #ffffff;
 }
 
-.embedded-minute-panel .minute-title {
+.detail-minute-panel .minute-title {
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 6px 8px;
   border-bottom-color: #eeeeee;
   background: #f8f8f8;
   color: #505a56;
@@ -486,10 +492,53 @@
 }
 
 .minute-chart-shell {
-  display: grid;
-  grid-template-rows: auto minmax(0, 1fr);
+  position: relative;
+  min-width: 0;
   min-height: 0;
 }
+
+.minute-feed-status {
+  padding: 8px 10px;
+  border-bottom: 1px solid #e7edf4;
+  background: #f7faff;
+  color: #40536b;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.minute-feed-status.disconnected {
+  border: 1px solid #eab1a8;
+  background: #fff2ef;
+  color: #a52b20;
+}
+
+.minute-feed-connection, .minute-readout {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+}
+
+.minute-disconnect-reason { font-weight: 600; }
+.minute-connection-dot { width: 7px; height: 7px; border-radius: 50%; background: #db9c21; }
+.minute-connection-dot.live, .minute-connection-dot.subscribed, .minute-connection-dot.polling { background: #248657; }
+.minute-connection-dot.reconnecting, .minute-connection-dot.error { background: #c54c3b; }
+.minute-readout { padding: 9px 10px; border-bottom: 1px solid #edf1f6; color: #5f6f82; font-variant-numeric: tabular-nums; }
+.minute-readout strong { font-size: 13px; }
+.minute-readout-time { color: #53677e; }
+.minute-price-key { color: #246bce; }
+.minute-average-key { color: #aa7610; }
+.minute-empty-overlay { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none; color: #64748b; }
+.minute-chart-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; padding: 6px 8px; border-top: 1px solid #edf1f6; }
+.minute-indicator-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 6px 10px; border-bottom: 1px solid #edf1f6; color: #5f6f82; }
+.minute-indicator-tools .chart-indicator-toggle { gap: 6px; }
+.minute-interaction-help { display: inline-flex; align-items: center; color: #7c8999; cursor: help; }
+.signal-settings { display: grid; gap: 9px; min-width: 250px; }
+.signal-settings label { display: flex; justify-content: space-between; align-items: center; gap: 12px; font-size: 12px; }
+.signal-settings input { width: 74px; padding: 3px 5px; border: 1px solid #d8e1ec; border-radius: 3px; }
+.minute-actions > select { min-width: 130px; max-width: 100%; height: 26px; border: 1px solid #d8e1ec; background: #fff; color: #40536b; }
+.minute-widget-deck.summary-only { grid-template-rows: 30px; }
+.minute-widget-deck:not(.summary-only) { height: 136px; }
 
 .minute-chart-shell > .minute-error {
   grid-row: 1;
@@ -558,6 +607,7 @@
 
 .minute-widget-deck {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: 30px minmax(0, 1fr);
   min-height: 0;
   border-top: 1px solid #eeeeee;
@@ -695,34 +745,6 @@
   height: 100%;
   color: #8a9590;
   font-size: 12px;
-}
-
-.minute-resize-handle {
-  position: absolute;
-  right: 0;
-  bottom: 0;
-  z-index: 3;
-  width: 16px;
-  height: 16px;
-  padding: 0;
-  border: 0;
-  background: linear-gradient(135deg, transparent 0 44%, rgba(80, 95, 110, 0.42) 45% 52%, transparent 53% 62%, rgba(80, 95, 110, 0.5) 63% 70%, transparent 71%);
-  cursor: nwse-resize;
-  opacity: 0.45;
-}
-
-.embedded-minute-resize-handle {
-  right: -1px;
-  bottom: -1px;
-  width: 18px;
-  height: 18px;
-  background: linear-gradient(135deg, transparent 0 46%, rgba(107, 114, 128, 0.22) 47% 53%, transparent 54% 63%, rgba(107, 114, 128, 0.28) 64% 70%, transparent 71%);
-  cursor: nwse-resize;
-  opacity: 0.18;
-}
-
-.minute-panel:hover .minute-resize-handle {
-  opacity: 0.75;
 }
 
 .chart-tooltip {

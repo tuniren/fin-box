@@ -1,3 +1,61 @@
+minute:
+  mode: Minute connection mode
+  websocketMode: WebSocket push
+  httpMode: HTTP polling
+  restartRequired: Restart npm run dev to load the new minute feed service
+  retryNow: Reconnect now
+  refresh: Sync history
+  source: Source
+  tencent: Tencent Watchlist
+  connecting: Connecting…
+  subscribed: Connected, awaiting quotes
+  live: Receiving quotes
+  reconnecting: Disconnected, reconnecting
+  polling: HTTP polling active
+  error: Data request failed
+  attempt: Attempt
+  untilRetry: until retry
+  retrying: Connecting…
+  httpFillOnly: HTTP fills historical and missing minutes only. Mode stays WebSocket.
+  pollInterval: Tencent minute HTTP request every 2 seconds
+  historySync: HTTP history sync
+  lastPush: Last push
+  fillFailed: HTTP history sync failed, will retry
+  selected: Selected
+  latest: Latest
+  price: Price
+  average: Average
+  change: Change
+  volume: Minute volume
+  shares: shares
+  lots: lots
+  noData: No intraday data available
+  zoomIn: Zoom in minute chart
+  zoomOut: Zoom out minute chart
+  reset: Full session
+  referencePrice: Reference price
+  interactionHint: Scroll to zoom · Drag to pan · Double-click to reset
+  widgetHelp: Switch between minute volume, volume ratio and MACDFS
+  previousClose: Previous close
+  chartLabel: Linked intraday price, average and volume chart
+  tenThousand: ×10k
+  nineTurn: Nine-turn
+  nineTurnHelp: Compare each minute price with four available minutes earlier. Count 1–9 for a rising or falling sequence. Reset daily; the forming minute can change.
+  nineTurnKLineHelp: Compare each close with four bars earlier. Count 1–9 for a rising or falling sequence. Equal or reversed closes restart the count; the forming bar can change.
+  upSequence: Rising sequence
+  downSequence: Falling sequence
+  priceVolumeSignals: Acc / Break
+  signalHelp: Accumulation combines a narrow price range with positive OBV. Breakout requires a new prior-window high and higher volume. Uses public indicators on observed minute prices and volumes; the forming minute can change.
+  signalSettings: Price-volume settings
+  signalWindow: Window (minutes)
+  signalVolume: Breakout volume multiple
+  signalPressure: Minimum OBV pressure (%)
+  signalRange: Maximum accumulation range (%)
+  signalCooldown: Same-signal interval (minutes)
+  signalDefaults: Restore defaults
+  accumulation: Acc
+  breakout: Break
+  volumeRatio: Volume ratio
 menu:
   application: Application menu
   file: File
@@ -44,8 +102,8 @@ detail:
   saveAlias: Save alias
   cancelAliasEdit: Cancel alias edit
   editAlias: Edit alias
-  toggleMinuteChart: Toggle minute chart
-  closeMinute: Close Minute
+  tabs: Stock detail tabs
+  overview: Overview
   minute: Minute
   openChart: Open chart
   quoteTable: Stock detail quote table
@@ -162,6 +220,8 @@ settings:
   displayMode: Display mode
   camouflagePreview: Stock quote data is disguised as system monitor metrics.
 float:
+  dragWatchlist: Move watchlist window
+  resizeWatchlist: Resize watchlist window
   addWatchlistSymbols: Add watchlist symbols
   openWatchlistSettings: Open Settings
   openNewsDetail: View news detail

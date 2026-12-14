@@ -176,6 +176,25 @@ export type MinutePoint = {
   avgPrice?: number;
   volume: number;
   prevClose?: number;
+  priceText?: string;
+  avgPriceText?: string;
+  prevCloseText?: string;
+};
+
+export type MinuteFeedMode = "websocket" | "http";
+export type MinuteFeedUpdate = {
+  subscriptionId: string;
+  code: string;
+  mode: MinuteFeedMode;
+  status: "connecting" | "subscribed" | "live" | "reconnecting" | "polling" | "error";
+  points: MinutePoint[];
+  snapshotAt?: number;
+  pushAt?: number;
+  lastUpdateVia?: MinuteFeedMode;
+  attempt: number;
+  retryAt?: number;
+  snapshotError?: string;
+  message?: string;
 };
 
 export type FiveDayMinutePoint = MinutePoint & {
@@ -261,6 +280,9 @@ export type RequestLogItem = {
 };
 
 export type FinBoxApi = {
+  platform: NodeJS.Platform;
+  fitWatchlistFloatWindow: (width: number, height: number) => Promise<void>;
+  resizeWatchlistFloatWindow: (width: number, height: number) => Promise<void>;
   openStockIndustry: (code: string) => Promise<void>;
   updateStockIndustry: (code: string, patch: IndustryPatch) => Promise<void>;
   setSectorInterest: (key: string, interest: SectorInterest) => Promise<void>;
@@ -297,6 +319,10 @@ export type FinBoxApi = {
   saveStockJournalNote: (code: string, note: Pick<StockJournalNote, "id" | "date" | "content">) => Promise<StockJournal>;
   archiveDailyKLine: (code: string, points: KLinePoint[]) => Promise<StockJournal>;
   fetchMinuteData: (code: string) => Promise<MinutePoint[]>;
+  subscribeMinuteFeed: (subscriptionId: string, code: string, mode: MinuteFeedMode) => Promise<void>;
+  unsubscribeMinuteFeed: (subscriptionId: string) => Promise<void>;
+  refreshMinuteFeed: (subscriptionId: string) => Promise<void>;
+  onMinuteFeed: (callback: (update: MinuteFeedUpdate) => void) => () => void;
   fetchFiveDayMinuteData: (code: string) => Promise<FiveDayMinutePoint[]>;
   fetchStockNews: (code: string, page: number, keyword?: string) => Promise<StockNewsPage>;
   fetchStockNewsArticle: (url: string) => Promise<StockNewsArticle>;

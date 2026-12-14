@@ -1,9 +1,13 @@
-import { app, BrowserWindow, globalShortcut, ipcMain, Menu, nativeImage, shell, Tray } from "electron";
+import { app, BrowserWindow, globalShortcut, ipcMain, Menu, nativeImage, net, shell, Tray } from "electron";
 import { autoUpdater } from "electron-updater";
 import fs from "node:fs";
 import path from "node:path";
 import { AppCore } from "./core";
 import { clearRequestLogs, getRequestLogs, onRequestLogsChanged } from "./requestLog";
+import { openTencentMinuteSocket, TencentMinuteFeed } from "./tencentMinute";
+import { fetchTencentMinuteData } from "./sina";
+import { createMacWatchFloatWindow, fitMacWatchFloatWindow, isMacWatchFloatWindow, resizeMacWatchFloatWindow } from "./macWatchFloat";
+import type { MinuteFeedMode } from "../shared/types";
 import type { AppConfig, KLinePoint, KLineScale, MottoConfig, NoteTreeItem, Position, StockJournalNote, UpdateStatus, WatchFloatColumn, WatchFloatConfig } from "../shared/types";
 
 process.env.ELECTRON_DISABLE_SECURITY_WARNINGS = "true";
@@ -29,6 +33,12 @@ let isQuitting = false;
 let core: AppCore;
 const klineWindows = new Map<string, BrowserWindow>();
 let appIcon: Electron.NativeImage | undefined;
+const minuteFeeds = new Map<string, TencentMinuteFeed>();
+function stopMinuteFeeds(owner: number) {
+  for (const [key, feed] of minuteFeeds) {
+    if (key.startsWith(`${owner}:`)) { feed.stop(); minuteFeeds.delete(key); }
+  }
+}
 
 onRequestLogsChanged((logs) => {
   BrowserWindow.getAllWindows().forEach((window) => {
@@ -329,6 +339,88 @@ function createTray(): Tray {
   return tray;
 }
 
+type WindowZoomAction = "in" | "out" | "reset";
+
+function canZoomWindow(win: BrowserWindow | undefined): win is BrowserWindow {
+  return Boolean(win && !win.isDestroyed() && (win === mainWindow || [...klineWindows.values()].includes(win)));
+}
+
+async function changeWindowZoom(win: BrowserWindow | undefined, action: WindowZoomAction): Promise<void> {
+  if (!canZoomWindow(win)) return;
+  const contents = win.webContents;
+  if (action === "reset") {
+    contents.setZoomFactor(1);
+    // Layout zoom and trackpad visual zoom are separate Chromium settings.
+    await contents.setVisualZoomLevelLimits(1, 1);
+    if (!contents.isDestroyed()) await contents.setVisualZoomLevelLimits(1, 3);
+    return;
+  }
+  const level = contents.getZoomLevel() + (action === "in" ? 1 : -1);
+  contents.setZoomLevel(Math.min(Math.log(3) / Math.log(1.2), Math.max(Math.log(0.5) / Math.log(1.2), level)));
+}
+
+function configureMacWindowZoom(win: BrowserWindow): void {
+  if (process.platform !== "darwin") return;
+  win.webContents.on("before-input-event", (event, input) => {
+    if (input.type !== "keyDown" || !input.meta || input.control || input.alt) return;
+    const action = input.key === "+" || input.key === "=" ? "in"
+      : input.key === "-" ? "out" : input.key === "0" ? "reset" : undefined;
+    if (!action) return;
+    event.preventDefault();
+    void changeWindowZoom(win, action).catch(console.error);
+  });
+}
+
+function installMacApplicationMenu(): void {
+  Menu.setApplicationMenu(Menu.buildFromTemplate([
+    {
+      label: app.name,
+      submenu: [
+        { role: "about" },
+        { type: "separator" },
+        { role: "services" },
+        { type: "separator" },
+        { role: "hide" },
+        { role: "hideOthers" },
+        { role: "unhide" },
+        { type: "separator" },
+        { role: "quit" }
+      ]
+    },
+    { role: "editMenu" },
+    {
+      label: "View",
+      submenu: [
+        { id: "view-reset-zoom", label: "Actual Size", accelerator: "Command+0", click: () => { void changeWindowZoom(BrowserWindow.getFocusedWindow() ?? undefined, "reset").catch(console.error); } },
+        { id: "view-zoom-in", label: "Zoom In", accelerator: "Command+=", click: () => { void changeWindowZoom(BrowserWindow.getFocusedWindow() ?? undefined, "in").catch(console.error); } },
+        { id: "view-zoom-out", label: "Zoom Out", accelerator: "Command+-", click: () => { void changeWindowZoom(BrowserWindow.getFocusedWindow() ?? undefined, "out").catch(console.error); } }
+      ]
+    },
+    {
+      label: "Window",
+      submenu: [
+        { role: "minimize" },
+        { role: "zoom" },
+        { type: "separator" },
+        { role: "front" }
+      ]
+    }
+  ]));
+
+  app.on("browser-window-focus", (_event, win) => {
+    // A newly created window can receive focus before its reference is assigned.
+    setImmediate(() => {
+      if (win.isDestroyed()) return;
+      const enabled = canZoomWindow(win);
+      const menu = Menu.getApplicationMenu();
+      for (const id of ["view-reset-zoom", "view-zoom-in", "view-zoom-out"]) {
+        const item = menu?.getMenuItemById(id);
+        if (item) item.enabled = enabled;
+      }
+    });
+  });
+}
+
 function showMainWindow(): BrowserWindow {
   const win = mainWindow && !mainWindow.isDestroyed() ? mainWindow : createMainWindow();
   if (win.isMinimized()) win.restore();
@@ -370,7 +462,9 @@ function createMainWindow(): BrowserWindow {
     minWidth: 980,
     minHeight: 640,
     title: "FinBox",
-    frame: false,
+    ...(process.platform === "darwin"
+      ? { titleBarStyle: "hiddenInset" as const, trafficLightPosition: { x: 14, y: 11 } }
+      : { frame: false }),
     icon: getAppIcon(),
     backgroundColor: "#f8f8f8",
     webPreferences: {
@@ -382,6 +476,7 @@ function createMainWindow(): BrowserWindow {
   });
 
   applyWindowIcon(win);
+  configureMacWindowZoom(win);
   win.setMenuBarVisibility(false);
   win.maximize();
   win.on("close", (event) => {
@@ -464,7 +559,7 @@ function createWatchlistFloatWindow(): BrowserWindow {
     return watchlistFloatWindow;
   }
 
-  const win = new BrowserWindow({
+  const options: Electron.BrowserWindowConstructorOptions = {
     width: 128,
     height: 180,
     minWidth: 1,
@@ -483,7 +578,8 @@ function createWatchlistFloatWindow(): BrowserWindow {
       nodeIntegration: false,
       sandbox: false
     }
-  });
+  };
+  const win = process.platform === "darwin" ? createMacWatchFloatWindow(options) : new BrowserWindow(options);
 
   applyWindowIcon(win);
   win.setAlwaysOnTop(true, "screen-saver");
@@ -561,6 +657,7 @@ function createKLineWindow(code: string, name: string): BrowserWindow {
     }
   });
   applyWindowIcon(win);
+  configureMacWindowZoom(win);
   win.setMenuBarVisibility(false);
   win.on("closed", () => klineWindows.delete(code));
   klineWindows.set(code, win);
@@ -588,11 +685,12 @@ app.on("second-instance", () => {
 });
 
 app.whenReady().then(() => {
-  Menu.setApplicationMenu(null);
+  if (process.platform === "darwin") installMacApplicationMenu();
+  else Menu.setApplicationMenu(null);
 
   core = new AppCore(() => BrowserWindow.getAllWindows());
   mainWindow = createMainWindow();
-  createTray();
+  if (process.platform !== "darwin") createTray();
   core.start();
   configureAutoUpdater();
 
@@ -624,7 +722,8 @@ app.whenReady().then(() => {
   });
 
   app.on("activate", () => {
-    if (BrowserWindow.getAllWindows().length === 0) mainWindow = createMainWindow();
+    if (process.platform === "darwin") showMainWindow();
+    else if (BrowserWindow.getAllWindows().length === 0) mainWindow = createMainWindow();
   });
 });
 
@@ -632,10 +731,17 @@ app.on("window-all-closed", () => {
   if (process.platform !== "darwin") app.quit();
 });
 
+// Native Cmd+Q and system shutdown must bypass the close-to-tray handler.
+app.on("before-quit", () => {
+  isQuitting = true;
+});
+
 app.on("will-quit", () => {
   isQuitting = true;
   globalShortcut.unregisterAll();
   core?.stop();
+  for (const feed of minuteFeeds.values()) feed.stop();
+  minuteFeeds.clear();
 });
 
 ipcMain.handle("get-state", () => core.getState());
@@ -687,6 +793,32 @@ ipcMain.handle("start-stock-journal", (_event, code: string, followedAt: string)
 ipcMain.handle("save-stock-journal-note", (_event, code: string, note: Pick<StockJournalNote, "id" | "date" | "content">) => core.saveStockJournalNote(code, note));
 ipcMain.handle("archive-daily-kline", (_event, code: string, points: KLinePoint[]) => core.archiveDailyKLine(code, points));
 ipcMain.handle("fetch-minute-data", (_event, code: string) => core.fetchMinuteData(code));
+const minuteFeedOwners = new Set<number>();
+ipcMain.handle("subscribe-minute-feed", (event, id: string, code: string, mode: MinuteFeedMode) => {
+  if (typeof id !== "string" || id.length > 120 || typeof code !== "string" || !["http", "websocket"].includes(mode)) throw new Error("无效的分时订阅参数");
+  const owner = event.sender.id, key = `${owner}:${id}`;
+  if (!minuteFeedOwners.has(owner)) {
+    minuteFeedOwners.add(owner);
+    event.sender.once("destroyed", () => { stopMinuteFeeds(owner); minuteFeedOwners.delete(owner); });
+    event.sender.on("did-start-navigation", (_event, _url, _inPlace, mainFrame) => { if (mainFrame) stopMinuteFeeds(owner); });
+    event.sender.on("render-process-gone", () => stopMinuteFeeds(owner));
+  }
+  minuteFeeds.get(key)?.stop();
+  const feed = new TencentMinuteFeed(id, code, mode, update => {
+    if (!event.sender.isDestroyed()) event.sender.send("minute-feed", update);
+  }, {
+    connect: () => openTencentMinuteSocket(url => event.sender.session.resolveProxy(url)),
+    snapshot: (symbol, signal) => fetchTencentMinuteData(symbol, signal, (input, init) => net.fetch(input instanceof URL ? input.href : input, init))
+  });
+  minuteFeeds.set(key, feed);
+  feed.start();
+});
+ipcMain.handle("unsubscribe-minute-feed", (event, id: string) => {
+  const key = `${event.sender.id}:${id}`;
+  minuteFeeds.get(key)?.stop();
+  minuteFeeds.delete(key);
+});
+ipcMain.handle("refresh-minute-feed", (event, id: string) => minuteFeeds.get(`${event.sender.id}:${id}`)?.requestRefresh());
 ipcMain.handle("fetch-five-day-minute-data", (_event, code: string) => core.fetchFiveDayMinuteData(code));
 ipcMain.handle("fetch-stock-news", (_event, code: string, page: number, keyword?: string) => core.fetchStockNews(code, page, keyword));
 ipcMain.handle("fetch-stock-news-article", (_event, url: string) => core.fetchStockNewsArticle(url));
@@ -744,9 +876,19 @@ ipcMain.handle("delete-note", async (_event, notePath: string) => {
 ipcMain.handle("open-notes-dir", () => {
   core.openStockNotesDir();
 });
+ipcMain.handle("fit-watchlist-float-window", (event, width: number, height: number) => {
+  const win = BrowserWindow.fromWebContents(event.sender);
+  if (win && !win.isDestroyed()) fitMacWatchFloatWindow(win, width, height);
+});
+ipcMain.handle("resize-watchlist-float-window", (event, width: number, height: number) => {
+  const win = BrowserWindow.fromWebContents(event.sender);
+  if (win && !win.isDestroyed()) resizeMacWatchFloatWindow(win, width, height);
+});
 ipcMain.handle("resize-window", (event, width: number, height: number) => {
   const win = BrowserWindow.fromWebContents(event.sender);
   if (!win || win.isDestroyed()) return;
+
+  if (isMacWatchFloatWindow(win)) return;
 
   const nextWidth = Math.round(width);
   const nextHeight = Math.round(height);
@@ -762,6 +904,8 @@ ipcMain.handle("resize-window-height", (event, height: number) => {
   const win = BrowserWindow.fromWebContents(event.sender);
   if (!win || win.isDestroyed()) return;
 
+  if (isMacWatchFloatWindow(win)) return;
+
   const nextHeight = Math.round(height);
   const [currentWidth, currentHeight] = win.getSize();
   if (currentHeight === nextHeight) return;
@@ -775,7 +919,9 @@ ipcMain.handle("start-drag", (event) => {
   const win = BrowserWindow.fromWebContents(event.sender);
   win?.moveTop();
 });
-ipcMain.handle("open-kline-window", (_event, code: string, name: string) => createKLineWindow(code, name));
+ipcMain.handle("open-kline-window", (_event, code: string, name: string) => {
+  createKLineWindow(code, name);
+});
 ipcMain.handle("toggle-motto-float-window", () => {
   if (mottoFloatWindow && !mottoFloatWindow.isDestroyed()) {
     mottoFloatWindow.close();

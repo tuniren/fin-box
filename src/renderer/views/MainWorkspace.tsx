@@ -29,7 +29,7 @@ import {
   X
 } from "lucide-react";
 import type { CSSProperties, FormEvent, Key, DragEvent as ReactDragEvent, KeyboardEvent as ReactKeyboardEvent, MouseEvent as ReactMouseEvent, ReactNode, UIEvent as ReactUIEvent, WheelEvent as ReactWheelEvent } from "react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import {
   dayProfit,
   displayName,
@@ -41,6 +41,7 @@ import {
   totalShares
 } from "../../shared/finance";
 import { currentTheme, profitColor } from "../../shared/theme";
+import { builtInWatchFloatProfileNames } from "../../shared/watchFloatProfiles";
 import type { AppConfig, AppState, CamouflageDocument, MottoConfig, NoteTreeItem, Position, RequestLogItem, StockJournal, StockNewsItem, StockSearchResult, StockStatus, Theme, UpdateStatus, WatchFloatColumn, WatchFloatConfig } from "../../shared/types";
 import { IndustryPanel, SectorBadge } from "../components/IndustryPanel";
 import { KLineView } from "../components/KLineView";
@@ -93,7 +94,8 @@ const mergeNewsItems = (current: StockNewsItem[], incoming: StockNewsItem[], dir
 type ActivityView = "watchlist" | "portfolio" | "news" | "requests" | "notes" | "help" | "settings";
 type ActiveView = "camouflage" | "details" | "chart" | "note" | "news" | "requests" | "help" | "settings" | "request-log" | "portfolio";
 type StockView = "details" | "chart";
-type DetailTab = { code: string };
+type DetailSection = "overview" | "minute";
+type DetailTab = { code: string; section: DetailSection };
 type DetailTabContextMenu = { code: string; x: number; y: number };
 type TitleMenu = "file" | "view" | "window" | "language" | "help";
 type SettingsView = "general" | "market-refresh" | "motto" | "watch-float" | "camouflage-float";
@@ -661,7 +663,7 @@ export function MainWorkspace() {
   const openDetailTab = (code: string) => {
     const stock = visibleStocks.find((item) => item.config.code.toLowerCase() === code.toLowerCase());
     if (!stock) return;
-    setDetailTabs((tabs) => tabs.some((tab) => tab.code.toLowerCase() === stock.config.code.toLowerCase()) ? tabs : [...tabs, { code: stock.config.code }]);
+    setDetailTabs((tabs) => tabs.some((tab) => tab.code.toLowerCase() === stock.config.code.toLowerCase()) ? tabs : [...tabs, { code: stock.config.code, section: "overview" }]);
     setActiveDetailCode(stock.config.code);
     setSelectedCode(stock.config.code);
     setActiveView("details");
@@ -703,7 +705,7 @@ export function MainWorkspace() {
   const closeOtherDetailTabs = (code: string) => {
     const stock = visibleStocks.find((item) => item.config.code.toLowerCase() === code.toLowerCase());
     if (!stock) return;
-    setDetailTabs([{ code: stock.config.code }]);
+    setDetailTabs((tabs) => tabs.filter((tab) => tab.code.toLowerCase() === stock.config.code.toLowerCase()));
     setActiveDetailCode(stock.config.code);
     setSelectedCode(stock.config.code);
     setActiveView("details");
@@ -1312,7 +1314,7 @@ export function MainWorkspace() {
                     : "portfolio";
 
   return (
-    <main className={`workspace ${statusBarVisible ? "" : "hide-status-bar"}`}>
+    <main className={`workspace ${api.platform === "darwin" ? "macos" : ""} ${statusBarVisible ? "" : "hide-status-bar"}`}>
       <header className="title-bar" onDoubleClick={toggleMaximizeFromTitleBar}>
         <nav className="title-menu" aria-label={t("menu.application")}>
           <img className="title-logo" src="./assets/app-icon.svg" alt="" />
@@ -1360,8 +1362,8 @@ export function MainWorkspace() {
           <div className={`title-menu-group ${activeTitleMenu === "window" ? "open" : ""}`}>
             <button className="title-menu-root" aria-haspopup="menu" aria-expanded={activeTitleMenu === "window"} onClick={() => setActiveTitleMenu((menu) => (menu === "window" ? undefined : "window"))}>{t("menu.window")}</button>
             <div className="title-menu-dropdown" role="menu">
-              <button role="menuitem" onClick={() => runTitleMenuAction(() => void api.toggleCamouflageFloatWindow())}><span>{t("menu.toggleCamouflageFloat")}</span><kbd>Ctrl+Alt+9</kbd></button>
-              <button role="menuitem" onClick={() => runTitleMenuAction(() => void api.toggleWatchlistFloatWindow())}><span>{t("menu.toggleWatchlistFloat")}</span><kbd>Ctrl+Alt+0</kbd></button>
+              <button role="menuitem" onClick={() => runTitleMenuAction(() => void api.toggleCamouflageFloatWindow())}><span>{t("menu.toggleCamouflageFloat")}</span><kbd>{api.platform === "darwin" ? "⌘⌥9" : "Ctrl+Alt+9"}</kbd></button>
+              <button role="menuitem" onClick={() => runTitleMenuAction(() => void api.toggleWatchlistFloatWindow())}><span>{t("menu.toggleWatchlistFloat")}</span><kbd>{api.platform === "darwin" ? "⌘⌥0" : "Ctrl+Alt+0"}</kbd></button>
               <button role="menuitem" onClick={() => runTitleMenuAction(() => void api.toggleMottoFloatWindow())}>{t("menu.toggleMottoFloat")}</button>
             </div>
           </div>
@@ -1515,7 +1517,7 @@ export function MainWorkspace() {
               <div className="tab-context-menu" style={{ left: detailTabContextMenu.x, top: detailTabContextMenu.y }} role="menu">
                 <button role="menuitem" onClick={() => runDetailTabContextAction(() => closeDetailTab(detailTabContextMenu.code))}>
                   <span>Close</span>
-                  <kbd>Ctrl+F4</kbd>
+                  {api.platform !== "darwin" && <kbd>Ctrl+F4</kbd>}
                 </button>
                 <button role="menuitem" onClick={() => runDetailTabContextAction(() => closeOtherDetailTabs(detailTabContextMenu.code))} disabled={detailTabs.length <= 1}>
                   <span>Close Others</span>
@@ -1525,7 +1527,7 @@ export function MainWorkspace() {
                 </button>
                 <button role="menuitem" onClick={() => runDetailTabContextAction(closeAllDetailTabs)} disabled={detailTabs.length === 0}>
                   <span>Close All</span>
-                  <kbd>Ctrl+K W</kbd>
+                  {api.platform !== "darwin" && <kbd>Ctrl+K W</kbd>}
                 </button>
               </div>
             )}
@@ -1608,7 +1610,10 @@ export function MainWorkspace() {
             ) : activeView === "request-log" && selectedRequestLog ? (
               <RequestLogDetail item={selectedRequestLog} />
             ) : activeDetailStock && activeView === "details" ? (
-              <StockDetail state={state} stock={activeDetailStock} theme={theme} onOpenChart={() => openStockView("chart")}  />
+              <StockDetail state={state} stock={activeDetailStock} theme={theme} onOpenChart={() => openStockView("chart")}
+                activeTab={detailTabs.find((tab) => tab.code.toLowerCase() === activeDetailStock.config.code.toLowerCase())?.section ?? "overview"}
+                onTabChange={(section) => setDetailTabs((tabs) => tabs.map((tab) => tab.code.toLowerCase() === activeDetailStock.config.code.toLowerCase() ? { ...tab, section } : tab))}
+              />
             ) : selectedStock && activeView === "chart" ? (
               <KLineView code={selectedStock.config.code} name={displayName(selectedStock)} />
             ) : (
@@ -1827,7 +1832,7 @@ function StockNotesPanelView({
       <section className="stock-note-section strategy-note-section">
         <div className="stock-note-title">
           <span>{t("stockNotes.strategy")}</span>
-          {strategyDirty && <small>{t("stockNotes.unsaved")} · {t("stockNotes.saveShortcut")}</small>}
+          {strategyDirty && <small>{t("stockNotes.unsaved")} · {t("stockNotes.saveShortcut").replace("Ctrl+S", api.platform === "darwin" ? "⌘S" : "Ctrl+S")}</small>}
           <button className="tool-button compact-text" onClick={onSaveStrategy} disabled={saving || !strategyDirty}>
             <Save size={13} />
             {saving ? t("common.saving") : t("common.save")}
@@ -1846,7 +1851,7 @@ function StockNotesPanelView({
       <section className="stock-note-section daily-note-section">
         <div className="stock-note-title">
           <span>{t("stockNotes.daily")}</span>
-          {dailyDirty && <small>{t("stockNotes.unsaved")} · {t("stockNotes.saveShortcut")}</small>}
+          {dailyDirty && <small>{t("stockNotes.unsaved")} · {t("stockNotes.saveShortcut").replace("Ctrl+S", api.platform === "darwin" ? "⌘S" : "Ctrl+S")}</small>}
           <button className="tool-button compact-text" onClick={onSaveDaily} disabled={saving || !dailyDirty}>
             <Save size={13} />
             {saving ? t("common.saving") : t("common.save")}
@@ -1888,6 +1893,8 @@ function StockNoteCalendarView({ value, notedDates, onChange }: { value: string;
 }
 
 function HelpDocument() {
+  const floatShortcut = window.finBox.platform === "darwin" ? "⌘⌥9" : "Ctrl+Alt+9";
+  const watchFloatShortcut = window.finBox.platform === "darwin" ? "⌘⌥0" : "Ctrl+Alt+0";
   return (
     <article className="help-document">
       <h1>FinBox 功能使用说明</h1>
@@ -1895,9 +1902,9 @@ function HelpDocument() {
       <h2>一、快速开始</h2><p>通过顶部“文件”菜单添加股票或刷新行情。左侧活动栏可切换自选股票、7X24 资讯和使用说明。</p>
       <h2>二、自选股票与分组</h2><p>在左侧自选区域新建分组，并使用“添加股票”将股票加入指定分组。股票可以拖动到其他分组；按住 Ctrl、Alt 或 Shift 拖动时会复制到目标分组。双击股票可打开详情页。</p>
       <h2>三、股票详情与持仓</h2><p>详情页展示最新价、涨跌幅、市值、今日盈亏和累计盈亏。可编辑股票别名、标签及不同账户的持仓数量和成本，修改后请点击保存。</p>
-      <h2>四、K线与分时</h2><p>在“视图”菜单或详情页打开图表。详情页的“分时”按钮用于查看盘中走势。</p>
+      <h2>四、K线与分时</h2><p>在“视图”菜单或详情页打开图表。股票详情页内可切换“概览”和“分时”标签，在独立的“分时”页查看盘中走势。</p>
       <h2>五、7X24 资讯</h2><p>点击左侧报纸图标查看实时市场资讯，可翻页或刷新。数据加载失败时会在资讯面板内显示错误，不影响其他功能。</p>
-      <h2>六、浮窗功能</h2><p>通过“窗口”菜单打开伪装浮窗、自选浮窗或座右铭浮窗。伪装浮窗快捷键为 Ctrl+Alt+9，自选浮窗快捷键为 Ctrl+Alt+0。</p>
+      <h2>六、浮窗功能</h2><p>通过“窗口”菜单打开伪装浮窗、自选浮窗或座右铭浮窗。伪装浮窗快捷键为 {floatShortcut}，自选浮窗快捷键为 {watchFloatShortcut}。</p>
       <h2>七、界面显示</h2><p>“视图”菜单中的勾选项控制资源管理器、编辑区、侧边栏和状态栏是否显示。勾选表示展示，取消勾选表示隐藏。</p>
       <h2>八、语言与主题</h2><p>顶部“语言”菜单可切换中文和 English。左下角设置按钮可切换颜色主题。</p>
       <h2>九、右侧设置</h2><p>右侧面板可刷新行情、打开配置文件、设置关闭按钮行为，并编辑格言内容、字体、大小和颜色。</p>
@@ -2082,12 +2089,16 @@ function StockDetail({
   state,
   stock,
   theme,
-  onOpenChart
+  onOpenChart,
+  activeTab,
+  onTabChange: setActiveTab
 }: {
   state: AppState;
   stock?: StockStatus;
   theme: Theme;
   onOpenChart: () => void;
+  activeTab: DetailSection;
+  onTabChange: (tab: DetailSection) => void;
 }) {
   const { locale, t } = useI18n();
   const [draft, setDraft] = useState<Position[]>([]);
@@ -2104,7 +2115,7 @@ function StockDetail({
   const [aliasError, setAliasError] = useState("");
   const [tagError, setTagError] = useState("");
 
-  const [minuteOpen, setMinuteOpen] = useState(false);
+  const tabId = useId();
   const [collapsedSections, setCollapsedSections] = useState<Record<string, boolean>>({});
 
   useEffect(() => {
@@ -2119,7 +2130,6 @@ function StockDetail({
     setAliasError("");
     setTagError("");
 
-    setMinuteOpen(false);
   }, [stock?.config.code]);
 
   if (!stock) return <div className="empty-state">{t("detail.selectSymbol")}</div>;
@@ -2258,10 +2268,6 @@ function StockDetail({
           </span>
         )}
         <div className="detail-actions">
-          <button className="tool-button" onClick={() => setMinuteOpen((value) => !value)} title={t("detail.toggleMinuteChart")} aria-label={t("detail.toggleMinuteChart")}>
-            <RefreshCw size={14} />
-            {t(minuteOpen ? "detail.closeMinute" : "detail.minute")}
-          </button>
           <button className="tool-button" onClick={onOpenChart} title={t("detail.openChart")} aria-label={t("detail.openChart")}>
             <Maximize2 size={15} />
             {t("menu.chart")}
@@ -2270,6 +2276,33 @@ function StockDetail({
         </div>
       </div>
       {aliasError && <div className="save-error alias-error">{aliasError}</div>}
+      <div className="stock-detail-tabs" role="tablist" aria-label={t("detail.tabs")}>
+        {(["overview", "minute"] as const).map((tab) => (
+          <button
+            key={tab}
+            type="button"
+            role="tab"
+            id={`${tabId}-${tab}-tab`}
+            aria-controls={`${tabId}-${tab}-panel`}
+            aria-selected={activeTab === tab}
+            tabIndex={activeTab === tab ? 0 : -1}
+            onClick={() => setActiveTab(tab)}
+            onKeyDown={(event) => {
+              let nextTab: typeof activeTab;
+              if (event.key === "ArrowLeft" || event.key === "ArrowRight") nextTab = tab === "overview" ? "minute" : "overview";
+              else if (event.key === "Home") nextTab = "overview";
+              else if (event.key === "End") nextTab = "minute";
+              else return;
+              event.preventDefault();
+              setActiveTab(nextTab);
+              document.getElementById(`${tabId}-${nextTab}-tab`)?.focus();
+            }}
+          >
+            {t(`detail.${tab}`)}
+          </button>
+        ))}
+      </div>
+      <div className="stock-detail-tab-panel" role="tabpanel" id={`${tabId}-overview-panel`} aria-labelledby={`${tabId}-overview-tab`} hidden={activeTab !== "overview"} tabIndex={0}>
       <DetailCurtainSection title={t("detail.quoteTable")} collapsed={collapsedSections.quote} onToggle={() => toggleSection("quote")}>
         <div className="detail-table" aria-label={t("detail.quoteTable")}>
           <DetailItem label={t("detail.lastPrice")} value={formatStockPrice(price, stock.config.code)} color={profitColor(theme, percent ?? 0)} strong />
@@ -2292,11 +2325,6 @@ function StockDetail({
       </DetailCurtainSection>
       <IndustryPanel state={state} stock={stock} theme={theme} />
 
-      {minuteOpen && (
-        <DetailCurtainSection title={t("detail.minute")} collapsed={collapsedSections.minute} onToggle={() => toggleSection("minute")}>
-          <MinutePanel stock={stock} theme={theme} onClose={() => setMinuteOpen(false)} />
-        </DetailCurtainSection>
-      )}
       <DetailCurtainSection title={t("detail.tags")} collapsed={collapsedSections.tags} onToggle={() => toggleSection("tags")}>
       <section className="tags-editor">
         <div className="tags-title">
@@ -2394,7 +2422,10 @@ function StockDetail({
         </div>
       </section>
       </DetailCurtainSection>
-
+      </div>
+      <div className="stock-detail-tab-panel stock-detail-minute-tab" role="tabpanel" id={`${tabId}-minute-panel`} aria-labelledby={`${tabId}-minute-tab`} hidden={activeTab !== "minute"} tabIndex={0}>
+        {activeTab === "minute" && <MinutePanel key={stock.config.code} stock={stock} theme={theme} />}
+      </div>
     </div>
   );
 }
@@ -2433,7 +2464,6 @@ function settingsViewDescription(view: SettingsView, t: (key: `settings.${"gener
 
 const WATCH_FLOAT_STOCK_KEY_PREFIX = "watch-float-stock:";
 const WATCH_FLOAT_GROUP_KEY_PREFIX = "watch-float-group:";
-const builtInWatchFloatProfileNames = new Set(["simple", "sublime", "赛博朋克"]);
 
 function watchFloatStockKey(code: string) {
   return `${WATCH_FLOAT_STOCK_KEY_PREFIX}${code}`;

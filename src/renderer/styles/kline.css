@@ -109,6 +109,17 @@
   flex: 0 0 auto;
 }
 
+.chart-indicator-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.chart-indicator-toggle input { margin: 0; accent-color: #246bce; }
+
 strong,
 b {
   font-weight: 400;

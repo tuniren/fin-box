@@ -1,17 +1,20 @@
 import * as echarts from "echarts/core";
 import { BarChart, CandlestickChart, LineChart } from "echarts/charts";
-import { DataZoomComponent, GridComponent, LegendComponent, MarkLineComponent, TooltipComponent } from "echarts/components";
+import { DataZoomComponent, GridComponent, LegendComponent, MarkLineComponent, MarkPointComponent, TooltipComponent } from "echarts/components";
 import { CanvasRenderer } from "echarts/renderers";
 import "antd/dist/reset.css";
-import { Form, Input } from "antd";
+import { Form, Input, Tooltip } from "antd";
 import { RefreshCw } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties, PointerEvent as ReactPointerEvent } from "react";
 import type { FiveDayMinutePoint, KLinePoint } from "../../shared/types";
 import { formatMaybe } from "../utils";
+import { calculateNineTurn } from "../../shared/nineTurn";
+import { nineTurnMarks, refreshNineTurnLabels, showIntermediateNineTurn } from "./indicatorMarks";
+import { useI18n } from "../i18n";
 
 const api = window.finBox;
-echarts.use([BarChart, CandlestickChart, LineChart, DataZoomComponent, GridComponent, LegendComponent, MarkLineComponent, TooltipComponent, CanvasRenderer]);
+echarts.use([BarChart, CandlestickChart, LineChart, DataZoomComponent, GridComponent, LegendComponent, MarkLineComponent, MarkPointComponent, TooltipComponent, CanvasRenderer]);
 const DAILY_SCALE = 240;
 const DEFAULT_CHART_HEIGHT = 560;
 const MIN_CHART_WIDTH = 520;
@@ -43,6 +46,8 @@ type ChartResizeCorner = "nw" | "ne" | "sw" | "se";
 type ChartFrameSize = { width?: number; height: number };
 
 export function KLineView({ code, name }: KLineViewProps) {
+  const { t } = useI18n();
+  const [nineTurn, setNineTurn] = useState(true);
   const [viewScale, setViewScale] = useState<KLineViewScale>("daily");
   const [points, setPoints] = useState<KLinePoint[]>([]);
   const [fiveDayPoints, setFiveDayPoints] = useState<FiveDayMinutePoint[]>([]);
@@ -112,6 +117,9 @@ export function KLineView({ code, name }: KLineViewProps) {
           {name} - {code}
         </h1>
         <div className="kline-header-actions">
+          {viewScale !== "five-day" && <Tooltip title={t("minute.nineTurnKLineHelp")} trigger={["hover", "focus"]}>
+            <label className="chart-indicator-toggle"><input type="checkbox" checked={nineTurn} onChange={event => setNineTurn(event.target.checked)} />{t("minute.nineTurn")}</label>
+          </Tooltip>}
           <div className="scale-tabs">
             {kLineViews.map((item) => (
               <button className={item.key === viewScale ? "active" : ""} key={item.key} onClick={() => { setViewScale(item.key); setHoverIndex(undefined); }}>
@@ -131,7 +139,7 @@ export function KLineView({ code, name }: KLineViewProps) {
             ? <div className="loading">Loading...</div>
             : viewScale === "five-day"
               ? <FiveDayMinuteChart points={fiveDayPoints} onHoverIndex={setHoverIndex} />
-              : <EChartsCandles points={chartPoints} onHoverIndex={setHoverIndex} />}
+              : <EChartsCandles points={chartPoints} nineTurn={nineTurn} onHoverIndex={setHoverIndex} />}
           <ChartResizeHandle corner="nw" onResizeStart={startChartResize} />
           <ChartResizeHandle corner="ne" onResizeStart={startChartResize} />
           <ChartResizeHandle corner="sw" onResizeStart={startChartResize} />
@@ -286,11 +294,12 @@ function FiveDayQuotePanel({ points, hoverIndex }: { points: FiveDayMinutePoint[
     </section>
   );
 }
-function EChartsCandles({ points, onHoverIndex }: { points: KLinePoint[]; onHoverIndex: (index: number | undefined) => void }) {
+function EChartsCandles({ points, nineTurn, onHoverIndex }: { points: KLinePoint[]; nineTurn: boolean; onHoverIndex: (index: number | undefined) => void }) {
   const chartRef = useRef<HTMLDivElement>(null);
   const instanceRef = useRef<echarts.ECharts | null>(null);
   const onHoverIndexRef = useRef(onHoverIndex);
   const datesRef = useRef<string[]>([]);
+  const zoomRef = useRef({ start: 55, end: 100 });
 
   useEffect(() => {
     onHoverIndexRef.current = onHoverIndex;
@@ -305,16 +314,24 @@ function EChartsCandles({ points, onHoverIndex }: { points: KLinePoint[]; onHove
       onHoverIndexRef.current(resolveKLineHoverIndex(params as KLineChartSelectParam, datesRef.current));
     };
     const clearPoint = () => onHoverIndexRef.current(undefined);
+    const updateMarkerDensity = () => refreshNineTurnLabels(chart, "kline-price", datesRef.current.length, chart.getWidth() - 72, zoomRef.current.end - zoomRef.current.start);
+    const rememberZoom = () => {
+      const range = (chart.getOption() as { dataZoom?: Array<{ start: number; end: number }> }).dataZoom?.[0];
+      if (range) zoomRef.current = { start: range.start, end: range.end };
+      updateMarkerDensity();
+    };
 
     chart.on("updateAxisPointer", selectPoint);
     chart.on("globalout", clearPoint);
+    chart.on("datazoom", rememberZoom);
 
-    const resizeObserver = new ResizeObserver(() => chart.resize());
+    const resizeObserver = new ResizeObserver(() => { chart.resize(); updateMarkerDensity(); });
     resizeObserver.observe(chartRef.current);
 
     return () => {
       chart.off("updateAxisPointer", selectPoint);
       chart.off("globalout", clearPoint);
+      chart.off("datazoom", rememberZoom);
       resizeObserver.disconnect();
       chart.dispose();
       instanceRef.current = null;
@@ -418,9 +435,10 @@ function EChartsCandles({ points, onHoverIndex }: { points: KLinePoint[]; onHove
           }
         ],
         dataZoom: [
-          { type: "inside", xAxisIndex: [0, 1], start: 55, end: 100 },
+          { type: "inside", xAxisIndex: [0, 1], ...zoomRef.current },
           {
             type: "slider",
+            ...zoomRef.current,
             xAxisIndex: [0, 1],
             height: 14,
             bottom: 4,
@@ -432,9 +450,11 @@ function EChartsCandles({ points, onHoverIndex }: { points: KLinePoint[]; onHove
         ],
         series: [
           {
+            id: "kline-price",
             name: "Price",
             type: "candlestick",
             data: candleData,
+            markPoint: { silent: true, symbol: "circle", symbolSize: 1, data: nineTurn ? nineTurnMarks(calculateNineTurn(points.map(point => point.close)), points.map(point => ({ key: point.day, high: point.high, low: point.low })), { up: "#df493f", down: "#159165" }, showIntermediateNineTurn(dates.length, chart.getWidth() - 72, zoomRef.current.end - zoomRef.current.start)) : [] },
             itemStyle: {
               color: "#202020",
               color0: "#ffffff",
@@ -457,7 +477,7 @@ function EChartsCandles({ points, onHoverIndex }: { points: KLinePoint[]; onHove
       },
       true
     );
-  }, [points]);
+  }, [points, nineTurn]);
 
   if (points.length === 0) return <div className="loading">No data</div>;
   return <div className="candles" ref={chartRef} role="img" aria-label="Candlestick chart" />;

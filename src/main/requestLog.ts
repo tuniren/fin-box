@@ -21,7 +21,7 @@ export function onRequestLogsChanged(listener: (logs: RequestLogItem[]) => void)
   return () => listeners.delete(listener);
 }
 
-export async function loggedFetch(input: Parameters<typeof fetch>[0], init?: Parameters<typeof fetch>[1], source?: string): Promise<Response> {
+export async function loggedFetch(input: Parameters<typeof fetch>[0], init?: Parameters<typeof fetch>[1], source?: string, fetcher: typeof fetch = fetch): Promise<Response> {
   const startedAt = Date.now();
   const url = requestUrl(input);
   const method = requestMethod(input, init);
@@ -30,7 +30,7 @@ export async function loggedFetch(input: Parameters<typeof fetch>[0], init?: Par
   const id = `${startedAt}-${++sequence}`;
 
   try {
-    const response = await fetch(input, init);
+    const response = await fetcher(input, init);
     pushRequestLog({
       id,
       method,

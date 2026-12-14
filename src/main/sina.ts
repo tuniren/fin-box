@@ -2,6 +2,7 @@ import iconv from "iconv-lite";
 import type { FiveDayMinutePoint, KLinePoint, KLineScale, MarketData, MinutePoint, StockNewsArticle, StockNewsItem, StockNewsPage, StockSearchResult } from "../shared/types";
 import { loggedFetch } from "./requestLog";
 import { isHongKongHalfDay } from "../shared/tradingHours";
+import { sourceNumberText } from "../shared/marketNumber";
 
 const referer = "https://finance.sina.com.cn/";
 const thsNewsPageSize = 20;
@@ -86,6 +87,7 @@ export async function fetchTencentFiveDayMinuteData(code: string): Promise<FiveD
   const hongKong = isHongKongCode(symbol);
   const volumeUnit = hongKong ? 1 : 100;
   const previousClose = parseTencentPrevClose(root);
+  const previousCloseText = parseTencentPrevCloseText(root);
   const days = (Array.isArray(root.data) ? root.data : []).slice(-5);
   const result: FiveDayMinutePoint[] = [];
 
@@ -96,7 +98,7 @@ export async function fetchTencentFiveDayMinuteData(code: string): Promise<FiveD
     const dayPreviousClose = numberOrUndefined(day.prec) ?? previousClose;
     let previousVolume = 0;
     for (const row of day.data) {
-      const point = parseTencentMinuteRow(row, dayPreviousClose, previousVolume, volumeUnit);
+      const point = parseTencentMinuteRow(row, dayPreviousClose, previousVolume, volumeUnit, sourceNumberText(day.prec) ?? previousCloseText);
       if (!point || !isChartTradingMinute(point.value.time, hongKong, halfDay)) continue;
       previousVolume = point.cumulativeVolume;
       result.push({ ...point.value, day: normalizedDay });
@@ -105,16 +107,18 @@ export async function fetchTencentFiveDayMinuteData(code: string): Promise<FiveD
   return result;
 }
 
-export async function fetchTencentMinuteData(code: string): Promise<MinutePoint[]> {
+export async function fetchTencentMinuteData(code: string, signal?: AbortSignal, fetcher?: typeof fetch): Promise<MinutePoint[]> {
   const symbol = code.toLowerCase();
   const url = `https://web.ifzq.gtimg.cn/appstock/app/minute/query?code=${encodeURIComponent(symbol)}`;
   const response = await loggedFetch(url, {
+    signal: signal ?? AbortSignal.timeout(12000),
     headers: {
       Referer: "https://gu.qq.com/",
       "User-Agent": "Mozilla/5.0",
       Accept: "application/json, text/plain, */*"
     }
-  }, "Tencent Minute");
+  }, "Tencent Minute", fetcher);
+  if (!response.ok) throw new Error(`腾讯分时接口 HTTP ${response.status}`);
   const text = await response.text();
   return parseTencentMinuteData(text, symbol);
 }
@@ -220,6 +224,7 @@ function parseSinaQuote(body: string): Map<string, MarketData> {
 
 function parseTencentMinuteData(body: string, symbol: string): MinutePoint[] {
   const payload = parseJsonLike(body) as TencentMinuteResponse;
+  if (typeof (payload as { code?: number }).code === "number" && (payload as { code?: number }).code !== 0) throw new Error("腾讯分时接口返回错误");
   const dataRoot = payload.data?.[symbol] ?? payload.data?.[symbol.toUpperCase()];
   if (!dataRoot) return [];
 
@@ -228,11 +233,12 @@ function parseTencentMinuteData(body: string, symbol: string): MinutePoint[] {
   const hongKong = isHongKongCode(symbol);
   const halfDay = hongKong && isHongKongHalfDay(day);
   const prevClose = parseTencentPrevClose(dataRoot);
+  const prevCloseText = parseTencentPrevCloseText(dataRoot);
   const points: MinutePoint[] = [];
   let previousVolume = 0;
 
   for (const row of rows) {
-    const point = parseTencentMinuteRow(row, prevClose, previousVolume, hongKong ? 1 : 100);
+    const point = parseTencentMinuteRow(row, prevClose, previousVolume, hongKong ? 1 : 100, prevCloseText);
     if (!point || !isChartTradingMinute(point.value.time, hongKong, halfDay)) continue;
     previousVolume = point.cumulativeVolume;
     points.push({ ...point.value, day });
@@ -276,7 +282,7 @@ type TencentMinuteRoot = {
   qt?: Record<string, unknown[]>;
 };
 
-function parseTencentMinuteRow(row: unknown, prevClose: number | undefined, previousVolume: number, volumeUnit: number): { value: MinutePoint; cumulativeVolume: number } | undefined {
+function parseTencentMinuteRow(row: unknown, prevClose: number | undefined, previousVolume: number, volumeUnit: number, prevCloseText?: string): { value: MinutePoint; cumulativeVolume: number } | undefined {
   const parts = Array.isArray(row) ? row.map(String) : String(row).trim().split(/\s+/);
   if (parts.length < 2) return undefined;
 
@@ -293,19 +299,26 @@ function parseTencentMinuteRow(row: unknown, prevClose: number | undefined, prev
     value: {
       time: formatMinuteLabel(parts[0]),
       price,
+      priceText: sourceNumberText(parts[1]),
       avgPrice,
       volume: Math.max(0, cumulativeVolume - previousVolume),
-      prevClose
+      prevClose,
+      prevCloseText
     },
     cumulativeVolume
   };
 }
 
 function parseTencentPrevClose(root: { qt?: Record<string, unknown[]> }): number | undefined {
+  const text = parseTencentPrevCloseText(root);
+  return text === undefined ? undefined : Number(text);
+}
+
+function parseTencentPrevCloseText(root: { qt?: Record<string, unknown[]> }): string | undefined {
   const qtItems = Object.values(root.qt ?? {});
   for (const item of qtItems) {
     const prevClose = numberOrUndefined(item[4]);
-    if (prevClose !== undefined && prevClose > 0) return prevClose;
+    if (prevClose !== undefined && prevClose > 0) return sourceNumberText(item[4]);
   }
   return undefined;
 }
